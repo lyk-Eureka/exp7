@@ -1,0 +1,18 @@
+# 忽略权重文件 (Checkpoints)
+checkpoints/
+checkpoints_color/
+*.pth
+*.onnx
+
+# 忽略数据集和裁剪后的图片
+expData/
+train_patches/
+val_patches/
+*.png
+*.jpg
+
+# 忽略 Python 缓存和 IDE 配置
+__pycache__/
+.ipynb_checkpoints/
+.vscode/
+.idea/

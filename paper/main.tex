@@ -1,0 +1,132 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage{cvpr}
+\usepackage{times}
+\usepackage{epsfig}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{subcaption}
+\usepackage{colortbl} 
+\usepackage[pagebackref=true,breaklinks=true,letterpaper=true,colorlinks,bookmarks=false]{hyperref}
+
+% 修复 Overleaf 报错并优化 PDF 链接
+\usepackage[pagebackref=true,breaklinks=true,colorlinks,bookmarks=false]{hyperref}
+
+\title{An In-depth Study of U-Net Image Denoising: From Grayscale Baseline to RGB Channel Synergy and Noise Generalization}
+
+\author{Youke Lai\\
+Southwest Petroleum University\\
+March 2026
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Image denoising is a quintessential inverse problem in computer vision. This study provides a comprehensive evaluation of the U-Net architecture for Additive White Gaussian Noise (AWGN) removal. We specifically address the performance gap between single-channel (Grayscale) and multi-channel (RGB) domains, while investigating the robustness of a model trained on a fixed noise level ($\sigma=25$). Quantitative results show that the RGB model consistently outperforms the grayscale baseline by utilizing inter-channel correlations, achieving a 30.27 dB PSNR at $\sigma=25$. Furthermore, we analyze the "performance collapse" encountered when the model is tested on out-of-distribution noise levels, contrasting our findings with traditional methods like BM3D and noise-aware models like FFDNet.\textbf{Source Code:} \textcolor{magenta}{\url{https://github.com/lyk-Eureka/exp7.git}}
+\end{abstract}
+
+\section{Introduction}
+Image denoising remains a critical preprocessing step for high-level tasks like object detection and medical imaging. While traditional non-local means and BM3D algorithms rely on handcrafted priors, deep learning models learn complex spatial mappings from training data. This report explores the U-Net's ability to recover structural details across different domains and analyzes its sensitivity to noise intensity shifts.
+
+\section{Methodology}
+\subsection{Architecture and Skip Connections}
+The backbone is a symmetric U-Net featuring four levels of encoder-decoder blocks, as illustrated in Figure \ref{fig:unet_arch}. A crucial component is the **Skip Connection**, which concatenates feature maps from the contracting path directly to the expansive path.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{10.13374-j.issn2095-9389.2023.07.31.002-Figure3.jpg}
+\caption{The U-Net architecture used in our experiments. While the diagram denotes single-channel input/output, our model is adapted for RGB 3-channel processing to leverage cross-channel correlations.}
+\label{fig:unet_arch}
+\end{figure}
+
+Mathematically, for a feature map $x_i$ from the $i$-th encoder layer, the corresponding decoder input $d_i$ is defined as:
+\begin{equation}
+    d_i = [Up(d_{i+1}), x_i]
+\end{equation}
+where $[ \cdot ]$ denotes concatenation. This bypasses the information loss caused by downsampling and ensures the preservation of fine-grained textures.
+
+\subsection{Objective Function}
+We minimize the $L_1$ loss between the denoised output $\hat{I}$ and the ground truth $I_{gt}$:
+\begin{equation}
+    \mathcal{L} = \frac{1}{N} \sum_{i=1}^{N} ||\hat{I}_i - I_{gt,i}||_1
+\end{equation}
+Compared to $L_2$ loss, $L_1$ is less sensitive to outliers and tends to produce sharper edges by not over-penalizing large pixel differences.
+
+\section{Experimental Settings}
+\subsection{Dataset and Noise Synthesis}
+Experiments were conducted on the DIV2K dataset. To simulate noisy environments, we added Gaussian noise $n \sim \mathcal{N}(0, \sigma^2)$ with $\sigma=25$ during the training phase. For the color domain, noise was added independently to each RGB channel.
+
+\subsection{Training Implementation}
+Training was executed on an NVIDIA GPU using **Automatic Mixed Precision (AMP)**. The model converged after 50 epochs using an Adam optimizer with a learning rate of $1e-4$. Loss curves for both grayscale and color models showed stable convergence, reaching validation losses of 0.0262 and 0.0244 respectively.
+
+\section{Results and Analysis}
+
+\subsection{Quantitative Results and Generalization}
+The models were evaluated at $\sigma \in \{15, 25, 35, 50\}$. Results are shown in Table \ref{tab:results}.
+
+\begin{table}[h]
+\centering
+\caption{Detailed PSNR (dB) and SSIM results.}
+\label{tab:results}
+\begin{tabular}{lcccc}
+\toprule
+Test $\sigma$ & \multicolumn{2}{c}{Grayscale Model} & \multicolumn{2}{c}{Color Model} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5}
+& PSNR & SSIM & PSNR & SSIM \\
+\midrule
+15 & 30.26 & 0.7986 & 30.96 & 0.8499 \\
+\textbf{25} & \textbf{29.93} & \textbf{0.8140} & \textbf{30.27} & \textbf{0.8384} \\
+35 & 24.93 & 0.5868 & 26.34 & 0.6575 \\
+50 & 19.57 & 0.3328 & 21.45 & 0.4277 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Comparative Analysis:} Compared to traditional iterative solvers like ISTA (23.11 dB) or FISTA (23.40 dB), our U-Net model achieves significantly higher fidelity at $\sigma=25$. While it also outperforms BM3D (29.13 dB), it falls short of specialized models like FFDNet (32.33 dB) which benefit from wider noise training.
+
+\textbf{Noise Generalization Analysis:} Both models exhibit poor robustness to higher noise intensities. At $\sigma=50$, the PSNR drops to approximately 20 dB. This confirms that a fixed-noise trained U-Net acts as a specific filter rather than a generalized denoiser.
+
+\subsection{The Synergy of RGB Channels}
+The color model consistently gains $\approx 0.3-1.8$ dB PSNR over the grayscale version. This boost is attributed to **cross-channel correlation**; since image structure is correlated across RGB channels while noise is independent, U-Net utilizes structural cues from all channels to guide the restoration.
+
+\subsection{Qualitative Visual Comparison}
+\begin{figure}[h]
+\centering
+\begin{subfigure}{\linewidth}
+    \includegraphics[width=\linewidth]{Figure_1.png}
+    \caption{Grayscale Result 1: Limes (GT / Noisy / Denoised)}
+\end{subfigure} \\ \vspace{0.2cm}
+\begin{subfigure}{\linewidth}
+    \includegraphics[width=\linewidth]{Figure_2.png}
+    \caption{Grayscale Result 2: Butterfly (GT / Noisy / Denoised)}
+\end{subfigure}
+\caption{Visual comparison for Grayscale U-Net at $\sigma=25$.}
+\label{fig:visual_gray}
+\end{figure}
+
+\textbf{Grayscale Analysis (Fig. \ref{fig:visual_gray}):} In Figure 1(a), the U-Net suppresses AWGN in the lime texture effectively, though very fine surface pores are slightly smoothed. Figure 1(b) shows strong edge preservation on the butterfly wing, proving the effectiveness of skip connections.
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{\linewidth}
+    \includegraphics[width=\linewidth]{Figure_1_color.png}
+    \caption{Color Result 1: Limes (GT / Noisy / Denoised)}
+\end{subfigure} \\ \vspace{0.2cm}
+\begin{subfigure}{\linewidth}
+    \includegraphics[width=\linewidth]{Figure_2_color.png}
+    \caption{Color Result 2: Butterfly (GT / Noisy / Denoised)}
+\end{subfigure}
+\caption{Visual comparison for Color U-Net at $\sigma=25$.}
+\label{fig:visual_color}
+\end{figure}
+
+\textbf{Color Analysis (Fig. \ref{fig:visual_color}):} The color model preserves significantly more vibrancy. In Figure 2(a), the green hues are restored with minimal distortion. In Figure 2(b), sharp contrasts are maintained without the "grayish" artifacts seen in grayscale processing, confirming the benefit of RGB synergy.
+
+\section{Conclusion}
+This study validates U-Net's effectiveness for AWGN removal. While powerful for specific noise levels, its generalization remains limited. However, RGB channel synergy significantly enhances visual fidelity, making it superior for high-quality restoration.
+
+\end{document}
